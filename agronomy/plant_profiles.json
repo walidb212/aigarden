@@ -1,0 +1,110 @@
+{
+  "tomates": {
+    "root_depth_cm": 40,
+    "notes": "Arroser a la base des plants et eviter de mouiller le feuillage.",
+    "stages": {
+      "initial": {
+        "kc": 0.6,
+        "optimal_aw_min_pct": 70,
+        "optimal_aw_max_pct": 90,
+        "stress_aw_pct": 55,
+        "target_aw_pct": 80
+      },
+      "mid": {
+        "kc": 1.15,
+        "optimal_aw_min_pct": 60,
+        "optimal_aw_max_pct": 80,
+        "stress_aw_pct": 45,
+        "target_aw_pct": 70
+      },
+      "late": {
+        "kc": 0.9,
+        "optimal_aw_min_pct": 55,
+        "optimal_aw_max_pct": 75,
+        "stress_aw_pct": 40,
+        "target_aw_pct": 65
+      }
+    }
+  },
+  "salade": {
+    "root_depth_cm": 20,
+    "notes": "Maintenir une humidite reguliere pour limiter le stress hydrique.",
+    "stages": {
+      "initial": {
+        "kc": 0.7,
+        "optimal_aw_min_pct": 75,
+        "optimal_aw_max_pct": 90,
+        "stress_aw_pct": 60,
+        "target_aw_pct": 82
+      },
+      "mid": {
+        "kc": 1.0,
+        "optimal_aw_min_pct": 65,
+        "optimal_aw_max_pct": 85,
+        "stress_aw_pct": 55,
+        "target_aw_pct": 75
+      },
+      "late": {
+        "kc": 0.85,
+        "optimal_aw_min_pct": 60,
+        "optimal_aw_max_pct": 78,
+        "stress_aw_pct": 50,
+        "target_aw_pct": 70
+      }
+    }
+  },
+  "basilic": {
+    "root_depth_cm": 25,
+    "notes": "Garder un substrat frais sans le saturer en eau.",
+    "stages": {
+      "initial": {
+        "kc": 0.55,
+        "optimal_aw_min_pct": 65,
+        "optimal_aw_max_pct": 85,
+        "stress_aw_pct": 52,
+        "target_aw_pct": 74
+      },
+      "mid": {
+        "kc": 1.05,
+        "optimal_aw_min_pct": 55,
+        "optimal_aw_max_pct": 75,
+        "stress_aw_pct": 45,
+        "target_aw_pct": 65
+      },
+      "late": {
+        "kc": 0.85,
+        "optimal_aw_min_pct": 50,
+        "optimal_aw_max_pct": 70,
+        "stress_aw_pct": 40,
+        "target_aw_pct": 60
+      }
+    }
+  },
+  "cactus": {
+    "root_depth_cm": 15,
+    "notes": "Laisser secher une bonne partie du reservoir avant un nouvel apport.",
+    "stages": {
+      "initial": {
+        "kc": 0.25,
+        "optimal_aw_min_pct": 28,
+        "optimal_aw_max_pct": 48,
+        "stress_aw_pct": 18,
+        "target_aw_pct": 36
+      },
+      "mid": {
+        "kc": 0.35,
+        "optimal_aw_min_pct": 25,
+        "optimal_aw_max_pct": 45,
+        "stress_aw_pct": 20,
+        "target_aw_pct": 35
+      },
+      "late": {
+        "kc": 0.3,
+        "optimal_aw_min_pct": 22,
+        "optimal_aw_max_pct": 40,
+        "stress_aw_pct": 18,
+        "target_aw_pct": 30
+      }
+    }
+  }
+}

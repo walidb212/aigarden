@@ -1,0 +1,14 @@
+{
+  "sandy": {
+    "field_capacity_vwc_pct": 10,
+    "wilting_point_vwc_pct": 3
+  },
+  "loam": {
+    "field_capacity_vwc_pct": 25,
+    "wilting_point_vwc_pct": 10
+  },
+  "clay": {
+    "field_capacity_vwc_pct": 40,
+    "wilting_point_vwc_pct": 20
+  }
+}

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Garden OS</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    <style>
+        :root{--bg:#eef4e7;--panel:#ffffffde;--ink:#19301f;--accent:#2d6b43;--line:#19301f1f;--ok:#27825e;--warn:#cc7a1b;--danger:#c34d35}
+        *{box-sizing:border-box;margin:0;padding:0} body{font-family:"Segoe UI",sans-serif;color:var(--ink);background:linear-gradient(180deg,#f6faf2,#e5eee0);min-height:100vh}
+        .shell{width:min(1280px,calc(100% - 24px));margin:16px auto 24px}.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px}
+        .hero{background:linear-gradient(135deg,#173c24,#3d744f);color:#f5fbf3;display:grid;gap:14px}.hero p{opacity:.88;line-height:1.5}.meta,.row,.grid{display:flex;gap:10px;flex-wrap:wrap}.meta span{padding:8px 12px;border-radius:999px;border:1px solid #ffffff26;background:#ffffff12}
+        .controls,.panels{display:grid;gap:14px;margin-top:16px}.controls .row,.panels{align-items:start}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:16px}
+        .metric{display:grid;gap:6px}.metric small,.panel small,.status{color:#19301fb0}.metric strong{font-size:1.8rem}.panel-grid{display:grid;gap:8px}.panel-grid div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #19301f14}.panel-grid div:last-child{border-bottom:none}
+        select,input,button{padding:10px 12px;border-radius:12px;border:1px solid var(--line);font:inherit} select,input{background:#fff;color:var(--ink)} button{border:none;background:var(--accent);color:#fff;cursor:pointer}
+        button.secondary{background:#fff;color:var(--accent);border:1px solid #2d6b4329}.stress{display:inline-flex;padding:6px 10px;border-radius:999px;font-weight:700}.low{background:#27825e22;color:var(--ok)}.medium{background:#cc7a1b22;color:var(--warn)}.high{background:#c34d3522;color:var(--danger)}
+        .chart-wrap,.logs{margin-top:16px}.log-list{display:grid;gap:10px}.log{display:grid;grid-template-columns:90px 1fr auto;gap:10px;padding:12px;border-radius:16px;border:1px solid #19301f14;background:#f8fbf5}.tag{padding:6px 10px;border-radius:999px;font-size:.85rem;font-weight:700}.tag-arroser{background:#2d6b4322;color:var(--accent)}.tag-rien{background:#19301f14}
+        @media (min-width:920px){.controls{grid-template-columns:1fr 1fr}.panels{grid-template-columns:1.1fr .9fr}} @media (max-width:720px){.log{grid-template-columns:1fr}}
+    </style>
+</head>
+<body>
+    <main class="shell">
+        <section class="card hero">
+            <div class="row" style="justify-content:space-between">
+                <div>
+                    <h1>AI Garden OS</h1>
+                    <p>Capteur brut, calibration VWC, bilan hydrique, regles de securite, commande appliquee, puis conseil IA. Le LLM n'a plus d'autorite sur la pompe.</p>
+                </div>
+                <div class="meta">
+                    <span>Boucle <b id="loop-interval">{{ interval_seconds }}</b>s</span>
+                    <span>Zone <b id="hero-zone-id">{{ current_zone_id }}</b></span>
+                    <span>Plante <b id="hero-plant">{{ current_plant_type }}</b></span>
+                    <span>Stade <b id="hero-stage">{{ current_plant_stage }}</b></span>
+                    <span>Sol <b id="hero-soil">{{ current_soil_type }}</b></span>
+                    <span>Surface <b id="hero-zone">{{ current_zone_area_m2 }}</b> m2</span>
+                    <span>Mode <b id="hero-hardware">{{ current_hardware_mode }}</b></span>
+                    <span>Lecture seule <b id="hero-read-only">{{ "oui" if current_read_only_mode else "non" }}</b></span>
+                </div>
+            </div>
+            <div class="row">
+                <div style="flex:1" class="card">
+                    <small>Decision finale</small>
+                    <h2 id="hero-action">En attente</h2>
+                    <p id="hero-rule-summary">Le moteur de regles n'a pas encore publie de decision.</p>
+                </div>
+                <div style="flex:1" class="card">
+                    <small>Conseil IA</small>
+                    <p id="hero-advice">Le LLM produit seulement la raison et le conseil, jamais l'action ni le volume.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="controls">
+            <div class="card">
+                <div class="row">
+                    <label>Plante <select id="plant-type">{% for plant in plant_types %}<option value="{{ plant }}" {% if plant == current_plant_type %}selected{% endif %}>{{ plant }}</option>{% endfor %}</select></label>
+                    <label>Stade <select id="plant-stage">{% for stage in plant_stages %}<option value="{{ stage }}" {% if stage == current_plant_stage %}selected{% endif %}>{{ stage }}</option>{% endfor %}</select></label>
+                    <label>Sol <select id="soil-type">{% for soil in soil_types %}<option value="{{ soil }}" {% if soil == current_soil_type %}selected{% endif %}>{{ soil }}</option>{% endfor %}</select></label>
+                    <label>Zone m2 <input id="zone-area" type="number" step="0.01" min="0.01" value="{{ current_zone_area_m2 }}"></label>
+                    <button class="secondary" id="save-config">Appliquer</button>
+                </div>
+                <div class="row" style="margin-top:10px">
+                    <button id="manual-30">Arrosage 30ml</button>
+                    <button class="secondary" id="manual-50">Arrosage 50ml</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="row">
+                    <label>Mode <select id="hardware-mode"><option value="simulation">simulation</option><option value="gpio">gpio</option></select></label>
+                    <label>Read-only <select id="read-only-mode"><option value="true">oui</option><option value="false">non</option></select></label>
+                    <label>SPI <input id="spi-channel" type="number" step="1" min="0" value="{{ current_spi_channel }}"></label>
+                    <label>DHT pin <input id="dht-gpio-pin" type="number" step="1" min="0" value="{{ current_dht_gpio_pin }}"></label>
+                    <label>Pump pin <input id="pump-gpio-pin" type="number" step="1" min="0" value="{{ current_pump_gpio_pin }}"></label>
+                    <button class="secondary" id="save-hardware">Hardware</button>
+                </div>
+                <div class="row" style="margin-top:10px">
+                    <label>Dry raw <input id="dry-raw" type="number" step="1" value="{{ current_dry_raw }}"></label>
+                    <label>Wet raw <input id="wet-raw" type="number" step="1" value="{{ current_wet_raw }}"></label>
+                    <button class="secondary" id="save-calibration">Calibration</button>
+                    <button class="secondary" id="capture-dry">Capturer sec</button>
+                    <button class="secondary" id="capture-wet">Capturer eau</button>
+                    <button class="secondary" id="apply-calibration">Appliquer wizard</button>
+                </div>
+                <div class="status" id="calibration-samples" style="margin-top:10px">Dry: {{ latest_dry_sample.raw_value if latest_dry_sample else "--" }} | Wet: {{ latest_wet_sample.raw_value if latest_wet_sample else "--" }}</div>
+                <div class="status" id="status-line" style="margin-top:12px">Connexion en cours...</div>
+            </div>
+        </section>
+
+        <section class="metrics">
+            <article class="card metric"><small>VWC sol</small><strong id="soil-vwc">--</strong><small>Humidite volumique calibree</small></article>
+            <article class="card metric"><small>Raw capteur</small><strong id="soil-raw">--</strong><small>Lecture brute avant calibration</small></article>
+            <article class="card metric"><small>Temperature air</small><strong id="air-temp">--</strong><small>Temperature locale</small></article>
+            <article class="card metric"><small>Humidite air</small><strong id="air-humidity">--</strong><small>Reference ET</small></article>
+            <article class="card metric"><small>Eau disponible</small><strong id="available-water">--</strong><small>Reserve accessible aux racines</small></article>
+            <article class="card metric"><small>Stress hydrique</small><strong id="urgency-score">--</strong><small><span class="stress low" id="stress-chip">low</span></small></article>
+            <article class="card metric"><small>Recommande</small><strong id="recommended">--</strong><small>Besoin calcule avant safety</small></article>
+            <article class="card metric"><small>Applique</small><strong id="applied">--</strong><small>Volume effectivement applique</small></article>
+            <article class="card metric"><small>ET0</small><strong id="et0">--</strong><small>Evapotranspiration de reference</small></article>
+            <article class="card metric"><small>ETc</small><strong id="etc">--</strong><small>Perte hydrique culture</small></article>
+        </section>
+
+        <section class="panels">
+            <article class="card panel">
+                <small>Explication</small>
+                <p id="reason" style="margin-top:8px;line-height:1.6">La raison de la decision apparaitra ici.</p>
+            </article>
+            <article class="card panel">
+                <small>Etat terrain</small>
+                <div class="panel-grid" style="margin-top:8px">
+                    <div><span>Source decision</span><b id="decision-source">--</b></div>
+                    <div><span>Source conseil IA</span><b id="advice-source">--</b></div>
+                    <div><span>Modele</span><b id="llm-model">--</b></div>
+                    <div><span>Deficit racinaire</span><b id="root-deficit">--</b></div>
+                    <div><span>Qualite mesure</span><b id="quality-flag">--</b></div>
+                    <div><span>Soil sensor</span><b id="soil-status">--</b></div>
+                    <div><span>Safety cap</span><b id="safety-cap">--</b></div>
+                    <div><span>Strategie ET0</span><b id="et0-strategy">--</b></div>
+                    <div><span>Read-only mode</span><b id="read-only-flag">--</b></div>
+                    <div><span>Prochain check</span><b id="next-check">--</b></div>
+                </div>
+            </article>
+        </section>
+
+        <section class="card" style="margin-top:16px">
+            <small>Diagnostic Hardware</small>
+            <div class="panel-grid" style="margin-top:8px">
+                <div><span>Hardware mode</span><b id="diag-hardware-mode">--</b></div>
+                <div><span>Read-only mode</span><b id="diag-read-only-mode">--</b></div>
+                <div><span>SPI status</span><b id="diag-spi-status">--</b></div>
+                <div><span>Soil sensor raw</span><b id="diag-soil-raw">--</b></div>
+                <div><span>Soil sensor calibrated VWC</span><b id="diag-soil-vwc">--</b></div>
+                <div><span>Soil quality_flag</span><b id="diag-soil-quality">--</b></div>
+                <div><span>DHT status</span><b id="diag-dht-status">--</b></div>
+                <div><span>Pump status</span><b id="diag-pump-status">--</b></div>
+                <div><span>Last hardware error</span><b id="diag-last-error">--</b></div>
+                <div><span>Last sensor read at</span><b id="diag-last-read-at">--</b></div>
+            </div>
+        </section>
+
+        <section class="card chart-wrap">
+            <small>Historique VWC et eau disponible</small>
+            <canvas id="history-chart" height="92"></canvas>
+        </section>
+
+        <section class="card logs">
+            <small>Dernieres decisions</small>
+            <div class="log-list" id="log-list" style="margin-top:10px"></div>
+        </section>
+    </main>
+
+    <script>
+        const socket = io();
+        const labels = [], vwcSeries = [], awSeries = [];
+        const maxPoints = 24;
+        const plantStageMap = {{ plant_stage_map|tojson }};
+
+        const chart = new Chart(document.getElementById("history-chart"), {
+            type: "line",
+            data: { labels, datasets: [
+                { label: "VWC sol %", data: vwcSeries, borderColor: "#2d6b43", tension: 0.32 },
+                { label: "Eau disponible %", data: awSeries, borderColor: "#cc7a1b", tension: 0.32 }
+            ]},
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        function setStatus(message) { document.getElementById("status-line").textContent = message; }
+        function toFixed(value, digits = 1) { return value === null || value === undefined || Number.isNaN(Number(value)) ? "--" : Number(value).toFixed(digits); }
+        function stressClass(level) { return level === "high" ? "high" : (level === "medium" ? "medium" : "low"); }
+        function formatAction(entry) { return !entry || !entry.action ? "--" : (entry.action === "arroser" ? `Arroser ${toFixed(entry.applied_irrigation_ml, 0)}ml` : "Aucun apport"); }
+        function boolLabel(value) { return value ? "oui" : "non"; }
+        function textOrDash(value) { return value === null || value === undefined || value === "" ? "--" : String(value); }
+        function calibrationWarningText(payload) {
+            return payload && payload.warnings && payload.warnings.includes("dry_raw_lower_than_wet_raw")
+                ? " Warning: polarite dry/wet inhabituelle."
+                : "";
+        }
+        function updateCalibrationSamples(samples) {
+            const dry = samples && samples.dry ? toFixed(samples.dry.raw_value, 0) : "--";
+            const wet = samples && samples.wet ? toFixed(samples.wet.raw_value, 0) : "--";
+            document.getElementById("calibration-samples").textContent = `Dry: ${dry} | Wet: ${wet}`;
+        }
+
+        function deriveSpiStatus(driverStatus) {
+            if (!driverStatus) return "--";
+            if (driverStatus.soil_driver_error === "validation_stub") return "validation_stub";
+            if (driverStatus.soil_driver_error) return "driver_error";
+            return driverStatus.soil || "--";
+        }
+
+        function updateDiagnosticsFromEntry(entry) {
+            document.getElementById("diag-soil-raw").textContent = toFixed(entry.soil_moisture_raw, 0);
+            document.getElementById("diag-soil-vwc").textContent = `${toFixed(entry.soil_moisture_vwc)}%`;
+            document.getElementById("diag-soil-quality").textContent = entry.quality_flag || "--";
+            document.getElementById("diag-dht-status").textContent = entry.sensor_status && entry.sensor_status.air ? entry.sensor_status.air : "--";
+            document.getElementById("diag-last-read-at").textContent = entry.measured_at || entry.timestamp || "--";
+        }
+
+        function updateDiagnosticsFromHealth(health) {
+            const driverStatus = health.driver_status || {};
+            document.getElementById("diag-hardware-mode").textContent = textOrDash(health.hardware_mode);
+            document.getElementById("diag-read-only-mode").textContent = boolLabel(!!health.read_only_mode);
+            document.getElementById("diag-spi-status").textContent = deriveSpiStatus(driverStatus);
+            document.getElementById("diag-soil-quality").textContent = textOrDash(health.soil_quality_flag);
+            document.getElementById("diag-dht-status").textContent = driverStatus.air || "--";
+            document.getElementById("diag-pump-status").textContent = textOrDash(health.pump_status || "not_tested");
+            document.getElementById("diag-last-error").textContent = textOrDash(health.last_hardware_error);
+            document.getElementById("diag-last-read-at").textContent = textOrDash(health.last_sensor_read_at);
+        }
+
+        function updateStageOptions(plantType, selectedStage) {
+            const select = document.getElementById("plant-stage");
+            const stages = plantStageMap[plantType] || ["mid"];
+            select.innerHTML = "";
+            stages.forEach((stage) => {
+                const option = document.createElement("option");
+                option.value = stage;
+                option.textContent = stage;
+                option.selected = stage === selectedStage;
+                select.appendChild(option);
+            });
+        }
+
+        function pushChartPoint(entry) {
+            labels.push(entry.timestamp);
+            vwcSeries.push(Number(entry.soil_moisture_vwc));
+            awSeries.push(Number(entry.available_water_pct));
+            if (labels.length > maxPoints) { labels.shift(); vwcSeries.shift(); awSeries.shift(); }
+            chart.update();
+        }
+
+        function updateLivePanel(entry) {
+            document.getElementById("soil-vwc").textContent = `${toFixed(entry.soil_moisture_vwc)}%`;
+            document.getElementById("soil-raw").textContent = toFixed(entry.soil_moisture_raw, 0);
+            document.getElementById("air-temp").textContent = `${toFixed(entry.air_temperature_c)}C`;
+            document.getElementById("air-humidity").textContent = `${toFixed(entry.air_humidity_pct)}%`;
+            document.getElementById("available-water").textContent = `${toFixed(entry.available_water_pct)}%`;
+            document.getElementById("recommended").textContent = `${toFixed(entry.recommended_irrigation_ml, 0)}ml`;
+            document.getElementById("applied").textContent = `${toFixed(entry.applied_irrigation_ml, 0)}ml`;
+            document.getElementById("et0").textContent = `${toFixed(entry.et0_mm_day, 2)} mm/j`;
+            document.getElementById("etc").textContent = `${toFixed(entry.etc_mm_day, 2)} mm/j`;
+            document.getElementById("reason").textContent = entry.raison || "Aucune raison fournie.";
+            document.getElementById("hero-advice").textContent = entry.conseil || "Aucun conseil disponible.";
+            document.getElementById("hero-action").textContent = formatAction(entry);
+            document.getElementById("hero-rule-summary").textContent = entry.rule_summary || "Sans resume de regles.";
+            document.getElementById("decision-source").textContent = entry.decision_source || "--";
+            document.getElementById("advice-source").textContent = entry.ai_advice_source || "--";
+            document.getElementById("llm-model").textContent = entry.llm_model || entry.model || "--";
+            document.getElementById("root-deficit").textContent = `${toFixed(entry.root_zone_deficit_mm, 2)} mm`;
+            document.getElementById("quality-flag").textContent = entry.quality_flag || "--";
+            document.getElementById("soil-status").textContent = entry.sensor_status && entry.sensor_status.soil ? entry.sensor_status.soil : "--";
+            document.getElementById("safety-cap").textContent = entry.safety_cap_reason || "none";
+            document.getElementById("et0-strategy").textContent = entry.et0_strategy_used || "--";
+            document.getElementById("read-only-flag").textContent = document.getElementById("hero-read-only").textContent;
+            document.getElementById("next-check").textContent = `${entry.prochain_check || "--"} min`;
+            document.getElementById("urgency-score").textContent = entry.urgency_score ?? "--";
+            const chip = document.getElementById("stress-chip");
+            chip.className = `stress ${stressClass(entry.water_stress)}`;
+            chip.textContent = `${entry.water_stress || "low"} | ${entry.urgency || "basse"}`;
+            document.getElementById("hero-zone-id").textContent = entry.zone_id || document.getElementById("hero-zone-id").textContent;
+            document.getElementById("hero-plant").textContent = entry.plant_type || document.getElementById("hero-plant").textContent;
+            document.getElementById("hero-stage").textContent = entry.plant_stage || document.getElementById("hero-stage").textContent;
+            document.getElementById("hero-soil").textContent = entry.soil_type || document.getElementById("hero-soil").textContent;
+            document.getElementById("hero-zone").textContent = toFixed(entry.zone_area_m2, 2);
+            updateStageOptions(entry.plant_type || document.getElementById("plant-type").value, entry.plant_stage || "mid");
+            updateDiagnosticsFromEntry(entry);
+        }
+
+        function prependLog(entry) {
+            const logList = document.getElementById("log-list");
+            const item = document.createElement("article");
+            item.className = "log";
+            item.innerHTML = `
+                <div><b>${entry.timestamp}</b></div>
+                <div>
+                    <div><b>${formatAction(entry)} | ${entry.plant_type}/${entry.plant_stage}</b></div>
+                    <div class="status">Raw ${toFixed(entry.soil_moisture_raw, 0)} | VWC ${toFixed(entry.soil_moisture_vwc)}% | AW ${toFixed(entry.available_water_pct)}% | quality ${entry.quality_flag || "ok"} | safety ${entry.safety_cap_reason || "none"}</div>
+                </div>
+                <div class="tag ${entry.action === "arroser" ? "tag-arroser" : "tag-rien"}">${entry.decision_source || "rules"}</div>
+            `;
+            logList.prepend(item);
+            while (logList.children.length > 10) { logList.removeChild(logList.lastChild); }
+        }
+
+        function ingestHistory(items) {
+            items.forEach((entry) => { pushChartPoint(entry); prependLog(entry); });
+            if (items.length > 0) updateLivePanel(items[items.length - 1]); else setStatus("En attente du premier cycle agronomique...");
+        }
+
+        async function loadConfig() {
+            const response = await fetch("/api/config");
+            const config = await response.json();
+            document.getElementById("plant-type").value = config.plant_type;
+            updateStageOptions(config.plant_type, config.plant_stage);
+            document.getElementById("soil-type").value = config.soil_type;
+            document.getElementById("zone-area").value = config.zone_area_m2;
+            document.getElementById("dry-raw").value = config.calibration_summary.dry_raw;
+            document.getElementById("wet-raw").value = config.calibration_summary.wet_raw;
+            document.getElementById("hardware-mode").value = config.hardware_mode;
+            document.getElementById("read-only-mode").value = String(config.read_only_mode);
+            document.getElementById("spi-channel").value = config.hardware.spi_channel;
+            document.getElementById("dht-gpio-pin").value = config.hardware.dht_gpio_pin;
+            document.getElementById("pump-gpio-pin").value = config.hardware.pump_gpio_pin;
+            document.getElementById("hero-zone-id").textContent = config.zone_id;
+            document.getElementById("hero-plant").textContent = config.plant_type;
+            document.getElementById("hero-stage").textContent = config.plant_stage;
+            document.getElementById("hero-soil").textContent = config.soil_type;
+            document.getElementById("hero-zone").textContent = toFixed(config.zone_area_m2, 2);
+            document.getElementById("hero-hardware").textContent = config.hardware_mode;
+            document.getElementById("hero-read-only").textContent = boolLabel(config.read_only_mode);
+            document.getElementById("read-only-flag").textContent = boolLabel(config.read_only_mode);
+            document.getElementById("loop-interval").textContent = config.interval_seconds;
+        }
+
+        async function loadHistory() {
+            const response = await fetch("/api/history");
+            ingestHistory(await response.json());
+        }
+
+        async function loadCalibration() {
+            const response = await fetch("/api/calibration");
+            if (!response.ok) return;
+            const calibration = await response.json();
+            updateCalibrationSamples(calibration.samples);
+        }
+
+        async function loadHealth() {
+            const response = await fetch("/health");
+            if (!response.ok) return;
+            updateDiagnosticsFromHealth(await response.json());
+        }
+
+        async function saveConfig() {
+            const plantType = document.getElementById("plant-type").value;
+            const plantStage = document.getElementById("plant-stage").value;
+            const soilType = document.getElementById("soil-type").value;
+            const zoneArea = Number(document.getElementById("zone-area").value);
+            const requests = [
+                fetch("/api/config/plant", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plant_type: plantType }) }),
+                fetch("/api/config/stage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plant_stage: plantStage }) }),
+                fetch("/api/config/soil", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ soil_type: soilType }) }),
+                fetch("/api/config/zone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ zone_area_m2: zoneArea }) })
+            ];
+            const responses = await Promise.all(requests);
+            if (responses.some((response) => !response.ok)) { setStatus("Impossible de mettre a jour la configuration."); return; }
+            document.getElementById("hero-plant").textContent = plantType;
+            document.getElementById("hero-stage").textContent = plantStage;
+            document.getElementById("hero-soil").textContent = soilType;
+            document.getElementById("hero-zone").textContent = toFixed(zoneArea, 2);
+            setStatus("Configuration mise a jour.");
+        }
+
+        async function saveHardwareConfig() {
+            const response = await fetch("/api/config/hardware", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    hardware_mode: document.getElementById("hardware-mode").value,
+                    read_only_mode: document.getElementById("read-only-mode").value === "true",
+                    spi_channel: Number(document.getElementById("spi-channel").value),
+                    dht_gpio_pin: Number(document.getElementById("dht-gpio-pin").value),
+                    pump_gpio_pin: Number(document.getElementById("pump-gpio-pin").value)
+                })
+            });
+            if (!response.ok) { setStatus("Configuration hardware invalide."); return; }
+            const data = await response.json();
+            document.getElementById("hero-hardware").textContent = data.hardware.hardware_mode;
+            document.getElementById("hero-read-only").textContent = boolLabel(data.hardware.read_only_mode);
+            document.getElementById("read-only-flag").textContent = boolLabel(data.hardware.read_only_mode);
+            setStatus("Configuration hardware mise a jour.");
+        }
+
+        async function saveCalibration() {
+            const response = await fetch("/api/calibration", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ dry_raw: Number(document.getElementById("dry-raw").value), wet_raw: Number(document.getElementById("wet-raw").value) })
+            });
+            if (!response.ok) { setStatus("Calibration invalide."); return; }
+            const calibration = await response.json();
+            updateCalibrationSamples(calibration.samples);
+            setStatus(`Calibration mise a jour.${calibrationWarningText(calibration)}`);
+        }
+
+        async function captureCalibration(type) {
+            const response = await fetch(`/api/calibration/capture-${type}`, { method: "POST" });
+            if (!response.ok) { setStatus(`Capture ${type} impossible.`); return; }
+            const calibration = await response.json();
+            updateCalibrationSamples(calibration.samples);
+            setStatus(`Capture ${type} enregistree.`);
+        }
+
+        async function applyCalibrationWizard() {
+            const response = await fetch("/api/calibration/apply", { method: "POST" });
+            if (!response.ok) { setStatus("Application wizard impossible."); return; }
+            const calibration = await response.json();
+            document.getElementById("dry-raw").value = calibration.dry_raw;
+            document.getElementById("wet-raw").value = calibration.wet_raw;
+            updateCalibrationSamples(calibration.samples);
+            setStatus(`Calibration wizard appliquee.${calibrationWarningText(calibration)}`);
+        }
+
+        async function triggerManualWater(amount) {
+            const response = await fetch("/api/manual-water", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ quantite_ml: amount })
+            });
+            setStatus(response.ok ? `Arrosage manuel lance: ${amount}ml` : "Arrosage manuel impossible.");
+        }
+
+        document.getElementById("plant-type").addEventListener("change", (event) => {
+            const stages = plantStageMap[event.target.value] || ["mid"];
+            updateStageOptions(event.target.value, stages[0]);
+        });
+        document.getElementById("save-config").addEventListener("click", saveConfig);
+        document.getElementById("save-hardware").addEventListener("click", saveHardwareConfig);
+        document.getElementById("save-calibration").addEventListener("click", saveCalibration);
+        document.getElementById("capture-dry").addEventListener("click", () => captureCalibration("dry"));
+        document.getElementById("capture-wet").addEventListener("click", () => captureCalibration("wet"));
+        document.getElementById("apply-calibration").addEventListener("click", applyCalibrationWizard);
+        document.getElementById("manual-30").addEventListener("click", () => triggerManualWater(30));
+        document.getElementById("manual-50").addEventListener("click", () => triggerManualWater(50));
+
+        socket.on("connect", () => setStatus("Dashboard connecte. Flux temps reel actif."));
+        socket.on("update", (entry) => { pushChartPoint(entry); prependLog(entry); updateLivePanel(entry); });
+        socket.on("config", (payload) => {
+            if (payload.plant_type) { document.getElementById("plant-type").value = payload.plant_type; document.getElementById("hero-plant").textContent = payload.plant_type; }
+            if (payload.plant_stage) { updateStageOptions(document.getElementById("plant-type").value, payload.plant_stage); document.getElementById("hero-stage").textContent = payload.plant_stage; }
+            if (payload.soil_type) { document.getElementById("soil-type").value = payload.soil_type; document.getElementById("hero-soil").textContent = payload.soil_type; }
+            if (payload.zone_area_m2) { document.getElementById("zone-area").value = payload.zone_area_m2; document.getElementById("hero-zone").textContent = toFixed(payload.zone_area_m2, 2); }
+            if (payload.calibration_summary) { document.getElementById("dry-raw").value = payload.calibration_summary.dry_raw; document.getElementById("wet-raw").value = payload.calibration_summary.wet_raw; }
+            if (payload.hardware) {
+                document.getElementById("hardware-mode").value = payload.hardware.hardware_mode;
+                document.getElementById("read-only-mode").value = String(payload.hardware.read_only_mode);
+                document.getElementById("spi-channel").value = payload.hardware.spi_channel;
+                document.getElementById("dht-gpio-pin").value = payload.hardware.dht_gpio_pin;
+                document.getElementById("pump-gpio-pin").value = payload.hardware.pump_gpio_pin;
+                document.getElementById("hero-hardware").textContent = payload.hardware.hardware_mode;
+                document.getElementById("hero-read-only").textContent = boolLabel(payload.hardware.read_only_mode);
+                document.getElementById("read-only-flag").textContent = boolLabel(payload.hardware.read_only_mode);
+            }
+        });
+
+        Promise.all([loadConfig(), loadHistory(), loadCalibration(), loadHealth()]).then(() => setStatus("Etat charge.")).catch(() => setStatus("Erreur lors du chargement initial."));
+        window.setInterval(() => { loadHealth().catch(() => {}); }, 10000);
+    </script>
+</body>
+</html>

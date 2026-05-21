@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Garden OS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/aigarden
+EnvironmentFile=/opt/aigarden/.env
+ExecStart=/opt/aigarden/.venv/bin/python app.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
